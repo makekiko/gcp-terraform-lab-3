@@ -1,0 +1,40 @@
+#!/bin/bash
+apt-get update
+apt-get install -y apache2
+
+mkdir -p ${doc_root}
+
+echo "<h1>Hello world! Deployed via Terraform on GCP.</h1>" > ${doc_root}/index.html
+echo "<p>ServerName: ${server_name}</p>" >> ${doc_root}/index.html
+
+chown -R www-data:www-data ${doc_root}
+chmod -R 755 ${doc_root}
+
+sed -i 's/Listen 80/Listen ${web_port}/' /etc/apache2/ports.conf
+
+cat <<EOF > /etc/apache2/sites-available/custom.conf
+<VirtualHost *:${web_port}>
+    ServerName ${server_name}
+    DocumentRoot ${doc_root}
+
+    <Directory ${doc_root}>
+        Options Indexes FollowSymLinks
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    ErrorLog $${APACHE_LOG_DIR}/error.log
+    CustomLog $${APACHE_LOG_DIR}/access.log combined
+</VirtualHost>
+EOF
+
+if [[ ! "${doc_root}" == /var/www/* ]]; then
+  echo "<Directory ${doc_root}>" >> /etc/apache2/apache2.conf
+  echo "    Require all granted" >> /etc/apache2/apache2.conf
+  echo "</Directory>" >> /etc/apache2/apache2.conf
+fi
+
+a2dissite 000-default.conf
+a2ensite custom.conf
+
+systemctl restart apache2
